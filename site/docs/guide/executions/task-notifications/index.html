@@ -60,12 +60,15 @@
           daemon stopped while it ran, counts as a failure too.</li>
         <li><strong>Cancellation</strong>: an execution is cancelled.</li>
         <li><strong>Needs attention</strong>: an execution needs a person to act.</li>
+        <li><strong>Out of quota</strong>: an execution ends because no AI tool had quota left. A new task leaves it
+          unchecked, and it goes through only at the <strong>All</strong> notification level.</li>
         <li><strong>Draft PR created</strong>: an execution opens a draft pull request.</li>
         <li><strong>Draft PR updated</strong>: an execution updates a draft pull request.</li>
         <li><strong>Tests failed</strong>: the tests an execution ran failed and need review.</li>
         <li><strong>AI tool unavailable</strong>: the task's AI tool is unavailable.</li>
         <li><strong>No alternative AI tool</strong>: the AI tool cannot go on, and no other AI tool the task names can
-          take over.</li>
+          take over. When the execution ran out of quota, it raises no notice: <strong>Out of quota</strong> is the
+          event for that ending.</li>
       </ul>
       <p>A new task notifies about five of them: <strong>Execution completed</strong>, <strong>Operational
         failure</strong>, <strong>Needs attention</strong>, <strong>Draft PR created</strong>, and <strong>No
