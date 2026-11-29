@@ -7,9 +7,11 @@ list item of its main nor its main as a whole reading as Portuguese or Spanish b
 fewer than MIN_WORDS, 8 words, is never judged), the header and footer every page of one language shares, the
 wordmark's lockup in every page's header, from a copy that draws the name as outlines, the internal links and
 #anchors, the media budget, the poster image of every recording, the metadata search engines and link previews
-read: each page's canonical address, description, and Open Graph tags, the sitemap that lists the pages, and the
-robots.txt that points to it; the landing page: its primary call to action leads to harmflow-app on GitHub and comes
-before the community edition's link to the build instructions, the page says that HarmFlow is coming to the Mac App
+read: each page's canonical address, description, and Open Graph tags, the sitemap that lists the pages, each with
+the date of its last change, and the robots.txt that points to it, the one h1 in each page's main but the 404
+page's, and the JSON-LD block of structured data the landing page and every page under docs/ carry; the landing
+page: its primary call to action leads to harmflow-app on GitHub and comes before the community edition's link to the
+build instructions, the page says that HarmFlow is coming to the Mac App
 Store and links to no store page yet, and the text of its main names its audience: developers, on the Mac, who use
 Claude Code or Codex; what two pages of each published language must say: the privacy policy's six parts, each with a
 heading and text, its naming of Google Analytics, and what three of its parts say — that the app sends nothing to
@@ -39,6 +41,8 @@ The standard library only, and Python 3.9, so it runs on a Mac's own python3 as 
 """
 
 import colorsys
+import datetime
+import json
 import os
 import posixpath
 import re
@@ -101,6 +105,23 @@ ORIGIN = "https://harmflow.com"
 
 # The Open Graph tags every page but the 404 page declares, so a link to it previews with a title, a text, and an image.
 OPEN_GRAPH = ("og:type", "og:site_name", "og:title", "og:description", "og:url", "og:image")
+
+# A sitemap entry's <lastmod>: the date of the page's last change of content.
+LASTMOD = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+# The structured data search engines read, as a <script> of this type in a page's <head>: the landing page carries a
+# SoftwareApplication block, and every page of the user guide and the technical reference, every page under docs/, a
+# TechArticle block. Each type's fields are the ones its block must state, its url the page's canonical address; the
+# landing page's block claims no price or rating until the store page exists.
+JSON_LD = "application/ld+json"
+SCHEMA_ORG = ("https://schema.org", "https://schema.org/", "http://schema.org", "http://schema.org/")
+DOCS = "docs/"
+SCHEMA_FIELDS = {
+    "SoftwareApplication": ("name", "description", "operatingSystem", "applicationCategory", "url"),
+    "TechArticle": ("headline", "description", "url"),
+}
+OPERATING_SYSTEM = "macOS"
+NO_CLAIMS = ("offers", "aggregateRating", "review")
 
 # The landing page, at /. It leads with the full edition: its primary calls to action, the a elements of class cta,
 # invite the visitor to follow the app on GitHub until its page on the Mac App Store exists, and its body says it is
@@ -371,6 +392,8 @@ class Page(HTMLParser):
         self.canonical = None
         self.description = None
         self.open_graph = {}  # "og:title": its content
+        self.json_ld = []  # (line, text) of each <script type="application/ld+json">
+        self._json_ld = None  # the open one's [line, [text]]
         self.anchors = []  # (line, href, is a primary call to action), each a element with an href, in the page's order
         self.hrefs = []  # (line, href), every href of the page, the head's included
         self.body_text = []  # the text of the body, what the visitor reads
@@ -416,6 +439,8 @@ class Page(HTMLParser):
             self.open_graph.setdefault(named["property"], (named.get("content") or "").strip())
         if tag == "body":
             self._in_body = True
+        if tag == "script" and (named.get("type") or "").strip().lower() == JSON_LD:
+            self._json_ld = [line, []]
         if tag == "style":
             self._in_style = True
         if named.get("style") is not None:
@@ -473,6 +498,9 @@ class Page(HTMLParser):
                 self._blocks.pop()
         if tag == "video":
             self._video = None
+        if tag == "script" and self._json_ld is not None:
+            self.json_ld.append((self._json_ld[0], "".join(self._json_ld[1])))
+            self._json_ld = None
         if tag == "style":
             self._in_style = False
         if tag in SECTIONING and self._sectioning:
@@ -494,6 +522,8 @@ class Page(HTMLParser):
                     self._capture = None
 
     def handle_data(self, data):
+        if self._json_ld is not None:
+            self._json_ld[1].append(data)
         if self._in_style:
             self.style_elements.append((self.getpos()[0], data))
         text = " ".join(data.split())
@@ -829,10 +859,22 @@ def address_of(rel):
     return ORIGIN + url_of(rel)
 
 
+def is_date(text):
+    """Whether TEXT is a date as YYYY-MM-DD, one the calendar has."""
+    if not LASTMOD.fullmatch(text):
+        return False
+    try:
+        datetime.date(int(text[:4]), int(text[5:7]), int(text[8:]))
+    except ValueError:
+        return False
+    return True
+
+
 def check_metadata(root, pages):
     """Every page but the 404 page declares its canonical address, a description, and the Open Graph tags, with
-    og:url its canonical address and og:image an image of the site; sitemap.xml lists exactly those pages, and
-    robots.txt points to it. A tree with no such page needs neither file."""
+    og:url its canonical address and og:image an image of the site; sitemap.xml lists exactly those pages, each entry
+    with a <lastmod> that is a date, YYYY-MM-DD, and robots.txt points to it. A tree with no such page needs neither
+    file."""
     problems = []
     expected = OrderedDict((address_of(rel), rel) for rel in pages if rel != ROOT_404)
     for address, rel in expected.items():
@@ -859,7 +901,19 @@ def check_metadata(root, pages):
         problems.append("metadata: sitemap.xml is missing")
     else:
         with open(sitemap, encoding="utf-8", errors="replace") as f:
-            listed = [loc.strip() for loc in re.findall(r"<loc>(.*?)</loc>", f.read(), flags=re.S)]
+            text = f.read()
+        listed = [loc.strip() for loc in re.findall(r"<loc>(.*?)</loc>", text, flags=re.S)]
+        for entry in re.findall(r"<url>(.*?)</url>", text, flags=re.S):
+            loc = re.search(r"<loc>(.*?)</loc>", entry, flags=re.S)
+            lastmod = re.search(r"<lastmod>(.*?)</lastmod>", entry, flags=re.S)
+            where = loc.group(1).strip() if loc else "an entry with no <loc>"
+            if lastmod is None:
+                problems.append("metadata: sitemap.xml: %s has no <lastmod>" % where)
+            elif not is_date(lastmod.group(1).strip()):
+                problems.append(
+                    "metadata: sitemap.xml: %s has the <lastmod> %s, not a date YYYY-MM-DD"
+                    % (where, lastmod.group(1).strip())
+                )
         for address, rel in expected.items():
             if address not in listed:
                 problems.append("metadata: sitemap.xml does not list %s (%s)" % (address, rel))
@@ -874,6 +928,75 @@ def check_metadata(root, pages):
         with open(robots, encoding="utf-8", errors="replace") as f:
             if pointer not in [line.strip() for line in f]:
                 problems.append("metadata: robots.txt has no line %s" % pointer)
+    return problems
+
+
+def check_headings(pages):
+    """Every page but the 404 page, which the metadata leaves out as search engines do, has exactly one h1 in its
+    main: one place for the page's title."""
+    problems = []
+    for rel, page in pages.items():
+        if rel != ROOT_404 and len(page.main_titles) != 1:
+            problems.append("headings: %s has %d h1 in its main, not exactly one" % (rel, len(page.main_titles)))
+    return problems
+
+
+def schema_type_of(rel):
+    """The type of the JSON-LD block a page must carry: SoftwareApplication on the landing page, TechArticle on every
+    page under docs/, in any published language; None on every other page."""
+    slug = language_of(rel)[1]
+    if slug == LANDING:
+        return "SoftwareApplication"
+    if slug.startswith(DOCS):
+        return "TechArticle"
+    return None
+
+
+def check_structured_data(pages):
+    """Every page that must carry a JSON-LD block (schema_type_of) has one of its type that parses as JSON, its
+    @context schema.org, with each field SCHEMA_FIELDS gives its type and its url the page's canonical address; the
+    SoftwareApplication block names macOS as its operatingSystem and claims no offers, rating, or review. A block that
+    does not parse as JSON is named wherever it is."""
+    problems = []
+    for rel, page in pages.items():
+        wanted = schema_type_of(rel)
+        found = []
+        for line, text in page.json_ld:
+            try:
+                data = json.loads(text)
+            except ValueError as error:
+                problems.append(
+                    "structured data: %s:%d: a JSON-LD block does not parse as JSON: %s" % (rel, line, error)
+                )
+                continue
+            for item in data if isinstance(data, list) else [data]:
+                if isinstance(item, dict) and item.get("@type") == wanted:
+                    found.append((line, item))
+        if wanted is None:
+            continue
+        if not found:
+            problems.append("structured data: %s has no %s JSON-LD block that parses as JSON" % (rel, wanted))
+            continue
+        line, block = found[0]
+        where = "structured data: %s:%d: its %s block" % (rel, line, wanted)
+        if block.get("@context") not in SCHEMA_ORG:
+            problems.append("%s has the @context %s, not https://schema.org" % (where, block.get("@context")))
+        missing = [field for field in SCHEMA_FIELDS[wanted] if not block.get(field)]
+        if missing:
+            problems.append("%s has no %s" % (where, ", ".join(missing)))
+        if block.get("url") and block.get("url") != page.canonical:
+            problems.append(
+                "%s has the url %s, not the page's canonical address %s" % (where, block["url"], page.canonical)
+            )
+        if wanted == "SoftwareApplication":
+            system = block.get("operatingSystem")
+            if system and system != OPERATING_SYSTEM:
+                problems.append("%s has the operatingSystem %s, not %s" % (where, system, OPERATING_SYSTEM))
+            claims = [claim for claim in NO_CLAIMS if claim in block]
+            if claims:
+                problems.append(
+                    "%s claims %s, which it may not until the store page exists" % (where, ", ".join(claims))
+                )
     return problems
 
 
@@ -1455,6 +1578,8 @@ def main(argv):
     problems += media_problems
     problems += check_posters(root, site)
     problems += check_metadata(root, site)
+    problems += check_headings(site)
+    problems += check_structured_data(site)
     problems += check_landing(site)
     problems += check_privacy(site, published)
     problems += check_support(site, published)

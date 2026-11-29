@@ -71,7 +71,15 @@ A workflow run by hand from the Actions tab runs all of its checks. A check fail
   poster that names no file of the site is the links check's failure.
 - **Metadata.** A page other than `404.html` lacks its canonical address, its description, or an Open Graph tag;
   its `og:url` is not its canonical address, or its `og:image` is no image of the site; `sitemap.xml` misses a page or
-  lists one the site does not hold; or `robots.txt` does not point to the sitemap.
+  lists one the site does not hold, or an entry has no `<lastmod>` that is a date, `YYYY-MM-DD`; or `robots.txt` does
+  not point to the sitemap.
+- **Headings.** A page other than `404.html` has no `<h1>` in its `<main>`, or more than one.
+- **Structured data.** The landing page has no `SoftwareApplication` JSON-LD block that parses as JSON, or a page
+  under `docs/` no `TechArticle` one; the block's `@context` is not `https://schema.org`, it lacks one of its fields
+  (`name`, `description`, `operatingSystem`, `applicationCategory`, and `url` for the landing page; `headline`,
+  `description`, and `url` for a docs page), its `url` is not the page's canonical address, or the landing page's
+  names an operating system other than `macOS` or claims `offers`, an `aggregateRating`, or a `review`. A JSON-LD
+  block that does not parse fails on any page.
 - **Landing page.** `index.html` has no primary call to action (an `a.cta`), or one leads anywhere but
   harmflow-app on GitHub; its link to the community edition's build instructions is missing, comes before the first
   call to action, or is one; its body does not say that HarmFlow is coming to the Mac App Store; or it links to the
