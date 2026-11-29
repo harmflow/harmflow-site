@@ -47,10 +47,12 @@ SITE_HOST = "harmflow.com"
 CONSENT_SCRIPT = "/scripts/consent.js"
 
 # Every script a page loads or holds, as the browser rendered it: each <script>, with its src or none; each inline
-# event-handler attribute; and each attribute whose value is a javascript: URL.
+# event-handler attribute; and each attribute whose value is a javascript: URL. A <script type="application/ld+json">
+# without a src is structured data for search engines, which the browser never runs, so it is no script here.
 PAGE_SCRIPTS = """() => {
   const found = [];
   for (const s of document.scripts) {
+    if (!s.hasAttribute("src") && s.type.trim().toLowerCase() === "application/ld+json") continue;
     found.push(s.hasAttribute("src") ? ["src", s.src] : ["inline", ""]);
   }
   for (const el of document.querySelectorAll("*")) {
