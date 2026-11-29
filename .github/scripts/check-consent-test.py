@@ -161,6 +161,14 @@ class CheckConsentTest(unittest.TestCase):
         self.replace("privacy/index.html", "</head>", "<script>document.title = document.title;</script>\n</head>")
         self.assertFailsNaming(check.check_scripts, "scripts: /privacy/ holds an inline <script> with no choice made")
 
+    # The JSON-LD blocks the landing page and the docs pages carry are data, which test_the_site_passes reads; a typed
+    # inline script that runs is still one.
+    def test_an_inline_module_script_fails(self):
+        self.replace(
+            "privacy/index.html", "</head>", '<script type="module">document.title = document.title;</script>\n</head>'
+        )
+        self.assertFailsNaming(check.check_scripts, "scripts: /privacy/ holds an inline <script> with no choice made")
+
     def test_an_inline_event_handler_fails(self):
         self.replace("support/index.html", '<main id="content">', '<main id="content" onclick="void 0">')
         self.assertFailsNaming(
