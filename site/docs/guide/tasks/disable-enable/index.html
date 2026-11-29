@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Disabling and enabling a task · HarmFlow</title>
-  <meta name="description" content="What happens when you disable or enable a HarmFlow task: the firings it skips, the run in progress, a manual run, and a task whose agents or skills are missing.">
+  <meta name="description" content="What happens when you disable or enable a HarmFlow task: the firings it skips, the run in progress, running it by hand while it is disabled, and a task whose agents or skills are missing.">
   <link rel="canonical" href="https://harmflow.com/docs/guide/tasks/disable-enable/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="HarmFlow">
   <meta property="og:title" content="Disabling and enabling a task · HarmFlow">
-  <meta property="og:description" content="What happens when you disable or enable a HarmFlow task: the firings it skips, the run in progress, a manual run, and a task whose agents or skills are missing.">
+  <meta property="og:description" content="What happens when you disable or enable a HarmFlow task: the firings it skips, the run in progress, running it by hand while it is disabled, and a task whose agents or skills are missing.">
   <meta property="og:url" content="https://harmflow.com/docs/guide/tasks/disable-enable/">
   <meta property="og:image" content="https://harmflow.com/og-image.png">
   <meta property="og:image:width" content="1200">
@@ -37,15 +37,16 @@
   <main id="content">
     <article class="prose">
       <h1>Disabling and enabling a task</h1>
-      <p>A disabled task keeps its file, its settings, and its history, but HarmFlow starts nothing for it until you
-        enable it again. This page says what disabling stops, what happens to a run already in progress, how enabling
-        picks the schedule up again, and what becomes of a task that cites an agent or a skill its AI tool does not
-        have.</p>
+      <p>A disabled task keeps its file, its settings, and its history, but its schedule starts nothing for it until
+        you enable it again. You can still run it by hand. This page says what disabling stops, how to run a disabled
+        task by hand, what happens to a run already in progress, how enabling picks the schedule up again, and what
+        becomes of a task that cites an agent or a skill its AI tool does not have.</p>
 
       <h2 id="how">How to disable or enable a task</h2>
       <p>On the Tasks screen, each task's row has a switch beside <strong>Run now</strong>. It reads
         <strong>Enabled</strong> or <strong>Disabled</strong>; click it to change the task's state. A disabled task's
-        row is dimmed, shows no next run, and its <strong>Run now</strong> button is greyed out.</p>
+        row is dimmed and shows no next run, but its <strong>Run now</strong> button still works: see
+        <a href="#run-by-hand">Running a disabled task by hand</a>.</p>
       <p>A client of the <a href="/docs/reference/local-api/#tasks">local API</a> does the same with
         <code>POST /tasks/{taskId}/disable</code> and <code>POST /tasks/{taskId}/enable</code>.</p>
 
@@ -55,17 +56,43 @@
         app, and a task file you open afterwards shows it.</p>
 
       <h2 id="disabled">What disabling stops</h2>
-      <p>Disabling stops every new firing of the task:</p>
+      <p>Disabling stops the task's schedule:</p>
       <ul>
         <li><strong>A firing that comes due while the task is disabled does not start.</strong> HarmFlow records it in
           <a href="/docs/guide/tasks/firing-record/">the record of the task's firings</a> as skipped, with the reason
           that the task was disabled.</li>
         <li><strong>A firing already waiting</strong> in the queue, behind an execution of the task that runs, is
-          cancelled and never starts. Its execution ends as cancelled, with the reason that the task was
-          disabled.</li>
-        <li><strong>A manual run is refused.</strong> The Tasks screen greys out <strong>Run now</strong>, and the local
-          API answers a request to run the task with an error that says it is disabled and must be enabled to
-          run.</li>
+          cancelled and never starts, a run you asked for by hand included. Its execution ends as cancelled, with the
+          reason that the task was disabled.</li>
+        <li><strong>It does not stop you from running the task by hand.</strong> A disabled task still runs when you
+          ask for it, as the next section says.</li>
+      </ul>
+
+      <h2 id="run-by-hand">Running a disabled task by hand</h2>
+      <p>Being disabled only keeps a task's schedule from firing. You can still run the task yourself, to test it
+        before you enable it, or to run it once without putting it back on its schedule:</p>
+      <ul>
+        <li><strong>Run now works for a disabled task.</strong> <strong>Run now</strong> on the Tasks screen, and
+          <code>POST /tasks/{taskId}/run</code> in the <a href="/docs/reference/local-api/#tasks">local API</a>, start
+          a disabled task the same way they start an enabled one. The execution is recorded as a manual run, like any
+          run you start by hand. If the task is already running, the run follows the task's
+          <a href="/docs/reference/task-file/#concurrency">overlap policy</a>, as any run by hand does: under
+          <code>queue</code>, the default, it waits behind that execution and starts once it ends, and when a run
+          already waits it joins that one instead of adding a second; under <code>skip</code>, it does not start, and it is
+          recorded as skipped, with the reason that the task was running.</li>
+        <li><strong>The task stays disabled.</strong> Running it by hand does not enable it. Afterwards its row still
+          reads <strong>Disabled</strong>, and its schedule still skips each firing that comes due, recorded as skipped
+          with the reason that the task was disabled.</li>
+        <li><strong>An imported script task can be run by hand too.</strong> A script task you
+          <a href="/docs/guide/tasks/export-import/">import</a> is saved disabled, and it can be run by hand before
+          you have ever enabled it. That lets you try its program once, and read its execution, before you let its
+          schedule run it.</li>
+        <li><strong>Run now is off for a task whose file fails validation.</strong> HarmFlow cannot run a task whose
+          file does not pass its check, enabled or disabled: the file does not describe a task it can start, and it
+          runs nothing from it until you fix the file. So <strong>Run now</strong> is greyed out on that task's row,
+          and the local API refuses the request with a <code>conflict</code> error that names the task's file. This is
+          the one case where <strong>Run now</strong> is off. The schedule of such a task skips its firings too, as
+          <a href="/docs/guide/tasks/firing-record/#invalid-file">the record of the task's firings</a> says.</li>
       </ul>
 
       <h2 id="running">A run already in progress</h2>
