@@ -33,11 +33,19 @@ under-construction notice until the landing page replaces it. The sections are `
 `/showroom/`, `/privacy/`, and `/support/`, each a stub until its page is written.
 
 A new page copies another page and changes only its `<title>`, its metadata, and its `<main>`, and gets a line in
-`site/sitemap.xml`:
+`site/sitemap.xml`, with a `<lastmod>` of the date, `YYYY-MM-DD`, of its last change of content; a change to a page's
+content moves its `<lastmod>`:
 
 - **Metadata.** Its description, its canonical address (`https://harmflow.com/support/`, with the trailing slash),
   and the Open Graph tags: `og:title` repeats the `<title>`, `og:description` the description, and `og:url` the
-  canonical address. Every page shares `og:image`, `site/og-image.png`, 1,200 × 630 pixels.
+  canonical address. Every page shares `og:image`, `site/og-image.png`, 1,200 × 630 pixels. No two pages share a
+  title or a description, and each page has exactly one `<h1>`, in its `<main>`.
+- **Structured data.** One `<script type="application/ld+json">` in the `<head>`, after the `twitter:card` tag,
+  written by hand like the other tags. A page under `docs/` carries a `TechArticle` block whose `headline`,
+  `description`, and `url` are its `<title>`, its description, and its canonical address, character for character
+  (an `&#x27;` in the description is a plain `'` in the block). The landing page carries a `SoftwareApplication`
+  block: `name`, `description`, `operatingSystem` `macOS`, `applicationCategory`, and `url`, and no `offers` or rating
+  until the store page exists. The other pages carry none.
 - **Script.** `<script src="/scripts/consent.js" defer></script>` in its `<head>`, after the stylesheets.
 - **404.** `site/404.html` answers every path the site does not hold, at any depth, so its links and assets are
   absolute paths. It has no canonical address, asks search engines not to index it, and is not in the sitemap. Its

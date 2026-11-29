@@ -7,6 +7,7 @@ committed: a committed fixture would break the checks of the repository itself. 
 Usage: check-site-test.py [unittest options]
 """
 
+import json
 import os
 import re
 import shutil
@@ -165,6 +166,38 @@ COMMUNITY = '<p>The community edition <a href="https://github.com/harmflow/harmf
 LANDING = "\n  ".join((BADGE, AUDIENCE, CTA, COMMUNITY))
 
 
+# The structured data the landing page and every page under docs/ carry, in any language: a SoftwareApplication block
+# with its five fields and no price or rating, and a TechArticle block with its headline, description, and url.
+SOFTWARE_APPLICATION = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "HarmFlow",
+    "description": "A page of the fixture.",
+    "operatingSystem": "macOS",
+    "applicationCategory": "DeveloperApplication",
+}
+TECH_ARTICLE = {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "A page",
+    "description": "A page of the fixture.",
+}
+
+
+def json_ld(block):
+    """BLOCK as the <script> a page's head holds it in."""
+    return '<script type="application/ld+json">%s</script>' % json.dumps(block)
+
+
+def structured_data(slug, address):
+    """The JSON-LD block of the page at SLUG, published at ADDRESS: the landing page's, a docs page's, or none."""
+    if slug == "index.html":
+        return json_ld(dict(SOFTWARE_APPLICATION, url=address))
+    if slug.startswith("docs/"):
+        return json_ld(dict(TECH_ARTICLE, url=address))
+    return ""
+
+
 def page(language, slug, header_html=None, footer_html=None, body="", landing=None):
     """A page of the fixture. The privacy policy holds its parts, the support page its link to the issues, the guide's
     and the reference's indexes their links to their parts, and each part its introduction, after BODY; a part's h1 is
@@ -193,6 +226,7 @@ def page(language, slug, header_html=None, footer_html=None, body="", landing=No
   <meta property="og:description" content="A page of the fixture.">
   <meta property="og:url" content="https://harmflow.com%(served)s">
   <meta property="og:image" content="https://harmflow.com/og-image.png">
+  %(structured)s
   <link rel="stylesheet" href="/styles/site.css">
 </head>
 <body>
@@ -213,6 +247,7 @@ def page(language, slug, header_html=None, footer_html=None, body="", landing=No
 """ % {
         "language": language,
         "served": served(prefix_of(language), slug),
+        "structured": structured_data(slug, "https://harmflow.com" + served(prefix_of(language), slug)),
         "header": header_html if header_html is not None else header(language, slug),
         "home": home,
         "title": parts.get(slug, "A page"),
@@ -251,14 +286,21 @@ NOT_FOUND_EN_US = NOT_FOUND[: NOT_FOUND.index('  <p lang="pt-BR">')] + NOT_FOUND
 ENGLISH = "<p>This page tells you where to ask for help with the app, and how to report what you find in it.</p>"
 
 
+# The date every entry of the fixture's sitemap gives as its page's last change.
+LASTMOD = "2026-11-09"
+
+
 def line_of(text, fragment):
     """The line of TEXT that holds FRAGMENT, counted from 1."""
     return text[: text.index(fragment)].count("\n") + 1
 
 
 def sitemap(rels):
-    """A sitemap that lists the pages RELS by their published address."""
-    urls = "".join("  <url><loc>https://harmflow.com%s</loc></url>\n" % served("", rel) for rel in rels)
+    """A sitemap that lists the pages RELS by their published address, each with the date of its last change."""
+    urls = "".join(
+        "  <url><loc>https://harmflow.com%s</loc><lastmod>%s</lastmod></url>\n" % (served("", rel), LASTMOD)
+        for rel in rels
+    )
     head = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     return head + urls + "</urlset>\n"
 
@@ -827,6 +869,154 @@ class CheckSiteTest(unittest.TestCase):
     def test_a_robots_txt_that_does_not_point_to_the_sitemap_fails(self):
         self.write("robots.txt", "User-agent: *\nAllow: /\n")
         self.assertFails("metadata: robots.txt has no line Sitemap: https://harmflow.com/sitemap.xml")
+
+    def test_a_sitemap_entry_with_no_lastmod_fails(self):
+        text = sitemap(prefix + slug for _, prefix in PREFIXES for slug in SLUGS).replace(
+            "<loc>https://harmflow.com/privacy/</loc><lastmod>%s</lastmod>" % LASTMOD,
+            "<loc>https://harmflow.com/privacy/</loc>",
+        )
+        self.write("sitemap.xml", text)
+        lines = self.assertFails("metadata: sitemap.xml: https://harmflow.com/privacy/ has no <lastmod>")
+        self.assertEqual(len(lines), 1, lines)
+
+    def test_a_sitemap_entry_whose_lastmod_is_no_date_fails(self):
+        for lastmod in ("28/11/2026", "2026-13-01", "2026-11-28T10:00:00Z"):
+            text = sitemap(prefix + slug for _, prefix in PREFIXES for slug in SLUGS).replace(
+                "<loc>https://harmflow.com/support/</loc><lastmod>%s</lastmod>" % LASTMOD,
+                "<loc>https://harmflow.com/support/</loc><lastmod>%s</lastmod>" % lastmod,
+            )
+            self.write("sitemap.xml", text)
+            self.assertFails(
+                "metadata: sitemap.xml: https://harmflow.com/support/ has the <lastmod> %s, not a date YYYY-MM-DD"
+                % lastmod
+            )
+
+    # Headings.
+
+    def test_a_page_with_no_h1_fails(self):
+        text = page("en-US", "support/index.html").replace('<h1 id="title">A page</h1>', '<p id="title">A page</p>')
+        self.write("support/index.html", text)
+        lines = self.assertFails("headings: support/index.html has 0 h1 in its main, not exactly one")
+        self.assertEqual(len(lines), 1, lines)
+
+    def test_a_page_with_two_h1s_fails(self):
+        self.write("pt-br/privacy/index.html", page("pt-BR", "privacy/index.html", body="<h1>Another title</h1>"))
+        self.assertFails("headings: pt-br/privacy/index.html has 2 h1 in its main, not exactly one")
+
+    def test_an_h1_outside_the_main_does_not_count(self):
+        text = page("en-US", "showroom/index.html").replace("<main>", "<h1>Outside</h1>\n<main>")
+        self.write("showroom/index.html", text)
+        self.assertPasses()
+
+    # Structured data.
+
+    def assertStructuredFails(self, rel, text, block):
+        """The page REL, its JSON-LD block replaced by BLOCK (a dict, a str written as it is, or None for no block),
+        fails with one problem, which holds TEXT."""
+        language, prefix = next((l, p) for l, p in reversed(PREFIXES) if rel.startswith(p))
+        slug = rel[len(prefix) :]
+        original = page(language, slug)
+        current = structured_data(slug, "https://harmflow.com" + served(prefix_of(language), slug))
+        self.assertIn(current, original)
+        replacement = "" if block is None else block if isinstance(block, str) else json_ld(block)
+        self.write(rel, original.replace(current, replacement))
+        lines = self.assertFails(text)
+        self.assertEqual(len(lines), 1, lines)
+
+    def test_a_landing_page_with_no_json_ld_block_fails(self):
+        self.assertStructuredFails(
+            "index.html",
+            "structured data: index.html has no SoftwareApplication JSON-LD block that parses as JSON",
+            None,
+        )
+
+    def test_a_docs_page_with_no_json_ld_block_fails(self):
+        self.assertStructuredFails(
+            "pt-br/docs/reference/local-api/index.html",
+            "structured data: pt-br/docs/reference/local-api/index.html has no TechArticle JSON-LD block that parses",
+            None,
+        )
+
+    def test_a_json_ld_block_that_does_not_parse_as_json_fails(self):
+        rel = "docs/guide/install/index.html"
+        broken ='<script type="application/ld+json">{"@type": "TechArticle",}</script>'
+        text = page("en-US", "docs/guide/install/index.html")
+        current = structured_data("docs/guide/install/index.html", "https://harmflow.com/docs/guide/install/")
+        self.write(rel, text.replace(current, broken))
+        lines = self.assertFails(
+            "structured data: docs/guide/install/index.html:%d: a JSON-LD block does not parse as JSON"
+            % line_of(text, current),
+            "structured data: docs/guide/install/index.html has no TechArticle JSON-LD block that parses as JSON",
+        )
+        self.assertEqual(len(lines), 2, lines)
+
+    def test_a_json_ld_block_of_another_type_fails(self):
+        self.assertStructuredFails(
+            "docs/guide/index.html",
+            "structured data: docs/guide/index.html has no TechArticle JSON-LD block that parses as JSON",
+            dict(TECH_ARTICLE, url="https://harmflow.com/docs/guide/", **{"@type": "Article"}),
+        )
+
+    def test_a_json_ld_block_with_no_headline_fails_naming_it(self):
+        block = dict(TECH_ARTICLE, url="https://harmflow.com/docs/reference/")
+        del block["headline"]
+        self.assertStructuredFails("docs/reference/index.html", "its TechArticle block has no headline", block)
+
+    def test_a_json_ld_block_whose_url_is_another_page_fails(self):
+        self.assertStructuredFails(
+            "docs/reference/harnesses/index.html",
+            "its TechArticle block has the url https://harmflow.com/, not the page's canonical address",
+            dict(TECH_ARTICLE, url="https://harmflow.com/"),
+        )
+
+    def test_a_json_ld_block_with_no_schema_org_context_fails(self):
+        self.assertStructuredFails(
+            "docs/guide/tasks/index.html",
+            "its TechArticle block has the @context https://example.com, not https://schema.org",
+            dict(TECH_ARTICLE, url="https://harmflow.com/docs/guide/tasks/", **{"@context": "https://example.com"}),
+        )
+
+    def test_a_software_application_block_with_no_operating_system_fails_naming_it(self):
+        block = dict(SOFTWARE_APPLICATION, url="https://harmflow.com/")
+        del block["operatingSystem"]
+        self.assertStructuredFails("index.html", "its SoftwareApplication block has no operatingSystem", block)
+
+    def test_a_software_application_block_on_another_system_fails(self):
+        self.assertStructuredFails(
+            "index.html",
+            "its SoftwareApplication block has the operatingSystem Windows, not macOS",
+            dict(SOFTWARE_APPLICATION, url="https://harmflow.com/", operatingSystem="Windows"),
+        )
+
+    def test_a_software_application_block_with_offers_or_a_rating_fails_naming_them(self):
+        self.assertStructuredFails(
+            "index.html",
+            "its SoftwareApplication block claims offers, aggregateRating, which it may not until the store page",
+            dict(
+                SOFTWARE_APPLICATION,
+                url="https://harmflow.com/",
+                offers={"@type": "Offer", "price": "0"},
+                aggregateRating={"@type": "AggregateRating", "ratingValue": "5"},
+            ),
+        )
+
+    def test_a_block_in_a_list_or_written_across_lines_passes(self):
+        block = dict(TECH_ARTICLE, url="https://harmflow.com/docs/guide/executions/")
+        text = page("en-US", "docs/guide/executions/index.html").replace(
+            json_ld(block),
+            '<script type="application/ld+json">\n  %s\n</script>' % json.dumps([block], indent=2),
+        )
+        self.write("docs/guide/executions/index.html", text)
+        self.assertPasses()
+
+    def test_a_page_outside_docs_needs_no_json_ld_block_and_a_broken_one_fails_anywhere(self):
+        self.assertPasses()
+        text = page("en-US", "support/index.html").replace(
+            "</head>", '<script type="application/ld+json">{</script>\n</head>'
+        )
+        self.write("support/index.html", text)
+        lines = self.assertFails("structured data: support/index.html:")
+        self.assertEqual(len(lines), 1, lines)
 
     # Landing page.
 
