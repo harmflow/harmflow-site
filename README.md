@@ -70,7 +70,8 @@ A workflow run by hand from the Actions tab runs all of its checks. A check fail
 - **Posters.** A page's `<video>` has no `poster`, an empty one, or one that is not an image file by its extension. A
   poster that names no file of the site is the links check's failure.
 - **Metadata.** A page other than `404.html` lacks its canonical address, its description, or an Open Graph tag;
-  its `og:url` is not its canonical address, or its `og:image` is no image of the site; `sitemap.xml` misses a page or
+  its `og:url` is not its canonical address, or its `og:image` is no image of the site; two such pages, in any
+  folders, share a `<title>` or a description, surrounding whitespace aside; `sitemap.xml` misses a page or
   lists one the site does not hold, or an entry has no `<lastmod>` that is a date, `YYYY-MM-DD`; or `robots.txt` does
   not point to the sitemap.
 - **Headings.** A page other than `404.html` has no `<h1>` in its `<main>`, or more than one.

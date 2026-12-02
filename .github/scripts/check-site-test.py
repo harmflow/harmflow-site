@@ -198,6 +198,16 @@ def structured_data(slug, address):
     return ""
 
 
+# Each page's title and description, its Open Graph tags' too, which name the path it is served at, so that no two
+# pages of the fixture share one, in any language.
+def title_of(language, slug):
+    return "A page at %s" % served(prefix_of(language), slug)
+
+
+def description_of(language, slug):
+    return "The fixture's page at %s." % served(prefix_of(language), slug)
+
+
 def page(language, slug, header_html=None, footer_html=None, body="", landing=None):
     """A page of the fixture. The privacy policy holds its parts, the support page its link to the issues, the guide's
     and the reference's indexes their links to their parts, and each part its introduction, after BODY; a part's h1 is
@@ -217,13 +227,13 @@ def page(language, slug, header_html=None, footer_html=None, body="", landing=No
 <html lang="%(language)s">
 <head>
   <meta charset="utf-8">
-  <title>A page</title>
-  <meta name="description" content="A page of the fixture.">
+  <title>%(page_title)s</title>
+  <meta name="description" content="%(description)s">
   <link rel="canonical" href="https://harmflow.com%(served)s">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="HarmFlow">
-  <meta property="og:title" content="A page">
-  <meta property="og:description" content="A page of the fixture.">
+  <meta property="og:title" content="%(page_title)s">
+  <meta property="og:description" content="%(description)s">
   <meta property="og:url" content="https://harmflow.com%(served)s">
   <meta property="og:image" content="https://harmflow.com/og-image.png">
   %(structured)s
@@ -247,6 +257,8 @@ def page(language, slug, header_html=None, footer_html=None, body="", landing=No
 """ % {
         "language": language,
         "served": served(prefix_of(language), slug),
+        "page_title": title_of(language, slug),
+        "description": description_of(language, slug),
         "structured": structured_data(slug, "https://harmflow.com" + served(prefix_of(language), slug)),
         "header": header_html if header_html is not None else header(language, slug),
         "home": home,
@@ -822,9 +834,48 @@ class CheckSiteTest(unittest.TestCase):
         self.assertFails("metadata: pt-br/privacy/index.html: its canonical address is https://harmflow.com/, not")
 
     def test_a_page_with_no_description_fails(self):
-        text = page("en-US", "index.html").replace('  <meta name="description" content="A page of the fixture.">\n', "")
-        self.write("index.html", text)
+        description = '  <meta name="description" content="%s">\n' % description_of("en-US", "index.html")
+        text = page("en-US", "index.html")
+        self.assertIn(description, text)
+        self.write("index.html", text.replace(description, ""))
         self.assertFails("metadata: index.html has no description")
+
+    # The 404 page carries the same title too, but the metadata rules leave it out, as search engines do.
+    def test_two_pages_with_the_same_title_fail_naming_both(self):
+        own = "<title>%s</title>" % title_of("en-US", "privacy/index.html")
+        shared = title_of("en-US", "support/index.html")
+        text = page("en-US", "privacy/index.html")
+        self.assertIn(own, text)
+        # Whitespace around the text does not tell two titles apart.
+        self.write("privacy/index.html", text.replace(own, "<title>\n    %s\n  </title>" % shared))
+        self.write(
+            "404.html", NOT_FOUND.replace('<meta charset="utf-8">', '<meta charset="utf-8"><title>%s</title>' % shared)
+        )
+        lines = self.assertFails()
+        self.assertEqual(
+            [line for line in lines if "share the" in line],
+            ['check-site: metadata: privacy/index.html, support/index.html share the title "A page at /support/"'],
+            lines,
+        )
+
+    # The two pages sit in different folders and languages: the comparison reads every page of the site.
+    def test_two_pages_with_the_same_description_fail_naming_both(self):
+        own = '<meta name="description" content="%s">' % description_of("es-ES", "support/index.html")
+        text = page("es-ES", "support/index.html")
+        self.assertIn(own, text)
+        shared = description_of("en-US", "docs/guide/install/index.html")
+        self.write(
+            "es-es/support/index.html", text.replace(own, '<meta name="description" content=" %s ">' % shared)
+        )
+        lines = self.assertFails()
+        self.assertEqual(
+            [line for line in lines if "share the" in line],
+            [
+                "check-site: metadata: docs/guide/install/index.html, es-es/support/index.html share the description "
+                '"%s"' % shared
+            ],
+            lines,
+        )
 
     def test_a_page_with_no_open_graph_tags_fails_naming_them(self):
         text = page("es-ES", "support/index.html")
@@ -1062,7 +1113,8 @@ class CheckSiteTest(unittest.TestCase):
     # The description and Open Graph tags say it, but the visitor reads only the body.
     def test_a_landing_page_that_does_not_say_it_is_coming_to_the_store_fails(self):
         text = page("en-US", "index.html", landing="\n".join((AUDIENCE, CTA, COMMUNITY)))
-        self.write("index.html", text.replace("A page of the fixture.", "Coming to the Mac App Store."))
+        self.assertIn(description_of("en-US", "index.html"), text)
+        self.write("index.html", text.replace(description_of("en-US", "index.html"), "Coming to the Mac App Store."))
         lines = self.assertFails("landing: index.html does not say that HarmFlow is coming to the Mac App Store")
         self.assertEqual(len([line for line in lines if "landing:" in line]), 1, lines)
 
@@ -1156,7 +1208,11 @@ class CheckSiteTest(unittest.TestCase):
         names = "For developers on the Mac who use Claude Code or Codex"
         lead = '<div class="feature-art" role="img" aria-label="%s"></div>' % names
         text = page("en-US", "index.html", landing="\n".join((BADGE, lead, CTA, COMMUNITY)))
-        text = text.replace("A page of the fixture.", names + ".").replace("<title>A page", "<title>" + names)
+        for old in (description_of("en-US", "index.html"), "<title>" + title_of("en-US", "index.html")):
+            self.assertIn(old, text)
+        text = text.replace(description_of("en-US", "index.html"), names + ".").replace(
+            "<title>" + title_of("en-US", "index.html"), "<title>" + names
+        )
         self.write("index.html", text.replace('alt=""', 'alt="%s"' % names))
         lines = self.assertFails(
             "landing: index.html does not say that HarmFlow is for developers",
@@ -1425,8 +1481,8 @@ class CheckSiteTest(unittest.TestCase):
                     ("</footer>", "  <p>%s.</p>\n</footer>" % words),
                 )
                 head_and_attributes = (
-                    ("<title>A page</title>", "<title>%s</title>" % words),
-                    ('content="A page of the fixture."', 'content="%s."' % words),
+                    ("<title>%s</title>" % title_of("en-US", slug), "<title>%s</title>" % words),
+                    ('content="%s"' % description_of("en-US", slug), 'content="%s."' % words),
                     ('alt=""', 'alt="%s"' % words),
                     ('<a href="#top">Top</a>', '<a href="#top" aria-label="%s">Top</a>' % words),
                 )

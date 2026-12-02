@@ -7,8 +7,9 @@ list item of its main nor its main as a whole reading as Portuguese or Spanish b
 fewer than MIN_WORDS, 8 words, is never judged), the header and footer every page of one language shares, the
 wordmark's lockup in every page's header, from a copy that draws the name as outlines, the internal links and
 #anchors, the media budget, the poster image of every recording, the metadata search engines and link previews
-read: each page's canonical address, description, and Open Graph tags, the sitemap that lists the pages, each with
-the date of its last change, and the robots.txt that points to it, the one h1 in each page's main but the 404
+read: each page's canonical address, description, and Open Graph tags, a title and a description no two pages share,
+the sitemap that lists the pages, each with the date of its last change, and the robots.txt that points to it, the one
+h1 in each page's main but the 404
 page's, and the JSON-LD block of structured data the landing page and every page under docs/ carry; the landing
 page: its primary call to action leads to harmflow-app on GitHub and comes before the community edition's link to the
 build instructions, the page says that HarmFlow is coming to the Mac App
@@ -390,6 +391,8 @@ class Page(HTMLParser):
         self._video = None
         self.raw_blocks = {}  # "header" or "footer": [token], each token a tag or a text
         self.canonical = None
+        self.title = None  # the text of the head's first <title>, its surrounding whitespace stripped
+        self._title = None  # the open <title>'s [text]
         self.description = None
         self.open_graph = {}  # "og:title": its content
         self.json_ld = []  # (line, text) of each <script type="application/ld+json">
@@ -433,6 +436,9 @@ class Page(HTMLParser):
             self._open.append(tag)
         if tag == "link" and (named.get("rel") or "").lower() == "canonical" and self.canonical is None:
             self.canonical = named.get("href") or ""
+        # The head's title, which a search result shows: a <title> elsewhere, such as an inline SVG's, is not it.
+        if tag == "title" and "head" in self._open and self.title is None and self._title is None:
+            self._title = []
         if tag == "meta" and (named.get("name") or "").lower() == "description" and self.description is None:
             self.description = (named.get("content") or "").strip()
         if tag == "meta" and (named.get("property") or "").startswith("og:"):
@@ -498,6 +504,9 @@ class Page(HTMLParser):
                 self._blocks.pop()
         if tag == "video":
             self._video = None
+        if tag == "title" and self._title is not None:
+            self.title = "".join(self._title).strip()
+            self._title = None
         if tag == "script" and self._json_ld is not None:
             self.json_ld.append((self._json_ld[0], "".join(self._json_ld[1])))
             self._json_ld = None
@@ -524,6 +533,8 @@ class Page(HTMLParser):
     def handle_data(self, data):
         if self._json_ld is not None:
             self._json_ld[1].append(data)
+        if self._title is not None:
+            self._title.append(data)
         if self._in_style:
             self.style_elements.append((self.getpos()[0], data))
         text = " ".join(data.split())
@@ -872,9 +883,12 @@ def is_date(text):
 
 def check_metadata(root, pages):
     """Every page but the 404 page declares its canonical address, a description, and the Open Graph tags, with
-    og:url its canonical address and og:image an image of the site; sitemap.xml lists exactly those pages, each entry
-    with a <lastmod> that is a date, YYYY-MM-DD, and robots.txt points to it. A tree with no such page needs neither
-    file."""
+    og:url its canonical address and og:image an image of the site, and shares its title and its description with no
+    other such page, so that a search result or a link preview tells them apart; sitemap.xml lists exactly those
+    pages, each entry with a <lastmod> that is a date, YYYY-MM-DD, and robots.txt points to it. A tree with no such
+    page needs neither file. A repeated title or description is one problem per text, naming every page that carries
+    it, in the order the pages are read, and quoting the text: two values are the same when equal after their
+    surrounding whitespace is stripped, whatever folder their pages sit in, and a missing one repeats nothing."""
     problems = []
     expected = OrderedDict((address_of(rel), rel) for rel in pages if rel != ROOT_404)
     for address, rel in expected.items():
@@ -894,6 +908,15 @@ def check_metadata(root, pages):
         image = page.open_graph.get("og:image")
         if image and not (image.startswith(ORIGIN + "/") and file_of(root, image[len(ORIGIN):])):
             problems.append("metadata: %s: its og:image %s is no image of %s" % (rel, image, ORIGIN))
+    for what in ("title", "description"):
+        carriers = OrderedDict()  # each text: the pages that carry it
+        for rel in expected.values():
+            value = (getattr(pages[rel], what) or "").strip()
+            if value:
+                carriers.setdefault(value, []).append(rel)
+        for value, shared in carriers.items():
+            if len(shared) > 1:
+                problems.append('metadata: %s share the %s "%s"' % (", ".join(shared), what, value))
     if not expected:
         return problems
     sitemap = os.path.join(root, "sitemap.xml")
