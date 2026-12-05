@@ -67,8 +67,10 @@
           <a href="/docs/guide/executions/notification-level/">the notification level</a>) and, in the desktop app, an
           Allow notifications button that asks macOS for its permission.</li>
         <li><strong>Shortcuts</strong>: HarmFlow's keyboard shortcuts, grouped by where they work.</li>
-        <li><strong>AI tools</strong>: the AI tools and the command-line tools the app found, and the share of each AI
-          tool's quota HarmFlow may spend (see <a href="/docs/guide/executions/quota-share/">the quota share</a>).</li>
+        <li><strong>AI tools</strong>: the AI tools and the command-line tools the app found, and each AI tool's quota
+          settings: the share of its quota HarmFlow may spend (see
+          <a href="/docs/guide/executions/quota-share/">the quota share</a>) and the minutes between its quota
+          checks.</li>
         <li><strong>Paths</strong>: the path variables a task's paths can use, and the folders, beside your home folder
           and the mounted volumes, where a task's paths may lead.</li>
         <li><strong>Daemon</strong>: whether the daemon is running, and the autostart option.</li>
@@ -106,6 +108,17 @@
           installations</a>).</li>
         <li><strong>A tool that is not detected</strong> reads Not detected, with the status Not installed. The app
           never installs or updates an AI tool: install it, then use Detect again, or set its path by hand.</li>
+      </ul>
+      <p>Each AI tool's card also holds that tool's two quota settings:</p>
+      <ul>
+        <li><strong>Share of each quota window HarmFlow may spend</strong>: a slider of the share of each of the tool's
+          quota windows HarmFlow may spend, a percentage above 0 and at most 100. The slider moves in whole steps from 1%
+          to 100%, and the share is saved when you let go of it. A tool whose share you never set may spend 100% of each
+          window. A share applies to the next attempt, never to one already running (see
+          <a href="/docs/guide/executions/quota-share/">the quota share</a>).</li>
+        <li><strong>Minutes between quota checks</strong>: how long a reading of the tool's quota stands before the next
+          attempt reads it again, a whole number of minutes from 1 to 60. A tool whose interval you never set takes 5. The
+          field stays a draft until you press Apply, which saves it.</li>
       </ul>
       <p>Below the AI tools, the Command-line tools panel shows the two tools HarmFlow uses for its GitHub work, Git and
         the GitHub CLI (gh): each with its version and its path when detected, and Not detected otherwise. Credentials are
