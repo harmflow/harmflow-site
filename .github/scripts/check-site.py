@@ -26,8 +26,11 @@ title and a paragraph of text, no longer a stub; the root 404 page: that the tre
 was not found in a heading and links to the landing page, and that each of its links and assets is a path from the root,
 which holds at any depth; the typefaces: that every @font-face rule takes its fonts only from WOFF2 files of the site
 under /fonts/, that each font's folder holds its SIL Open Font License 1.1, and that the text and monospace stacks keep
-the system's fonts as fallbacks; and the colors of the styles: each is one of the logo's fixed colors or a placeholder
-until the palette is approved. It names each problem it finds on stderr, one per line, and exits 1 when it finds any.
+the system's fonts as fallbacks; the colors of the styles: each is one of the logo's fixed colors or a placeholder
+until the palette is approved; and what the pages claim: no page, in its text, its title, its meta and Open Graph
+descriptions, its alt and aria-label values, or its structured data, states a price, a release date, or HarmFlow on
+the iPad, but where the allow-list names the claim with its reason. It names each problem it finds on stderr, one per
+line, and exits 1 when it finds any.
 The Checks workflow (.github/workflows/checks.yml) runs it on the checkout, and check-site-test.py proves each check on
 a tree of its own that breaks it.
 
@@ -139,6 +142,149 @@ STORE_NAME = "mac app store"
 DEVELOPERS = re.compile(r"\bdevelopers?\b")
 THE_MAC = re.compile(r"\bmac\b")
 HARNESSES = (("Claude Code", re.compile(r"\bclaude code\b")), ("Codex", re.compile(r"\bcodex\b")))
+
+# What a page may not claim: the site describes only what is already public about HarmFlow, so no page states a price,
+# a release date, or HarmFlow on the iPad. What the store edition includes cannot be told from words, so it stays a rule
+# of the review (CLAUDE.md). The terms are regular expressions, one per line, matched in any case as whole words, by
+# the language of the page they sit on: a billing term states a price; a time — a month or a relative time frame, or a
+# year in any language — states a release date only when a release word is in the same sentence. A term after an @,
+# such as the schedule macro @monthly, is none.
+CLAIM_TERMS = {
+    "en-US": {
+        "billing": (
+            r"per (?:month|year)",
+            r"monthly",
+            r"yearly",
+            r"annually",
+            r"subscriptions?",
+            r"free trials?",
+            r"pricing",
+            r"plans",
+        ),
+        "release": (
+            r"launch(?:es|ed|ing)?",
+            r"releas(?:e|es|ed|ing)",
+            r"available",
+            r"availability",
+            r"coming",
+        ),
+        "time": (
+            # The months as written, capitalized, so that the verb "may" is no month.
+            r"(?-i:January|February|March|April|May|June|July|August|September|October|November|December)",
+            r"(?:this|next|early|late|later this|by) (?:spring|summer|fall|autumn|winter|year|month|week|quarter)",
+            r"in (?:a few|a couple of|several|\d+|two|three|four|five|six) (?:days|weeks|months)",
+            r"soon",
+        ),
+    },
+    "pt-BR": {
+        "billing": (
+            r"por (?:mês|ano)",
+            r"mensal(?:mente)?",
+            r"anual(?:mente)?",
+            r"assinaturas?",
+            r"(?:teste|avaliação|período) (?:grátis|gratuit[oa])",
+            r"preços",
+            r"planos",
+        ),
+        "release": (
+            r"lança\w*",
+            r"disponíve(?:l|is)",
+            r"disponibilidade",
+            r"cheg(?:a|am|ando|ará|arão)",
+        ),
+        "time": (
+            r"janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro",
+            r"(?:nest[ae]|est[ae]|próxim[oa]) (?:primavera|verão|outono|inverno|ano|mês|semana|trimestre)",
+            r"em (?:poucas|algumas|\d+|duas|três) (?:semanas|dias|meses)",
+            r"em breve",
+        ),
+    },
+    "es-ES": {
+        "billing": (
+            r"(?:al|por) (?:mes|año)",
+            r"mensual(?:mente)?",
+            r"anual(?:mente)?",
+            r"suscripci(?:ón|ones)",
+            r"prueba (?:gratuita|gratis)",
+            r"precios",
+            r"planes",
+        ),
+        "release": (
+            r"lanza\w*",
+            r"disponibles?",
+            r"disponibilidad",
+            r"lleg(?:a|an|ando|ará|arán)",
+        ),
+        "time": (
+            r"enero|febrero|marzo|abril|mayo|junio|julio|agosto|sept?iembre|octubre|noviembre|diciembre",
+            r"(?:este|esta|próxim[oa]) (?:primavera|verano|otoño|invierno|año|mes|semana|trimestre)",
+            r"en (?:unas|pocas|unas pocas|algunas|\d+|dos|tres) (?:semanas|días|meses)",
+            r"pronto",
+            r"próximamente",
+        ),
+    },
+}
+# The terms of every language: an amount with a currency sign or code, on either side of it; a year; and the iPad. The
+# signs and codes are written as they are, one per line; a code matches in capitals only, as a whole word.
+CURRENCY_SIGNS = (
+    "US$",
+    "R$",
+    "$",
+    "€",
+)
+CURRENCY_CODES = (
+    "USD",
+    "BRL",
+    "EUR",
+)
+AMOUNT = r"\d+(?:[.,]\d+)*"
+PRICE = re.compile(
+    (
+        r"(?:{signs})\s?{amount}|{amount}\s?(?:{signs})"
+        r"|(?<!\w)(?:{codes})\s?{amount}|{amount}\s?(?:{codes})(?!\w)"
+    ).format(
+        signs="|".join(re.escape(sign) for sign in CURRENCY_SIGNS),
+        codes="|".join(re.escape(code) for code in CURRENCY_CODES),
+        amount=AMOUNT,
+    )
+)
+YEAR = r"(?:19|20)\d{2}"
+IPAD = re.compile(r"(?<![\w@])ipad(?:os)?(?!\w)", re.I)
+
+# The claims a page makes on purpose, which no term should catch: (the page, the text the term matched, the reason it is
+# allowed). An entry with no reason is a problem of its own.
+ALLOWED_CLAIMS = (
+    (
+        "docs/guide/executions/spend-band/index.html",
+        "$3.00",
+        "a sample day's API cost in the spend band's example, not a price of HarmFlow",
+    ),
+    (
+        "docs/guide/executions/spend-band/index.html",
+        "$2.00",
+        "a sample day's API cost in the spend band's example, not a price of HarmFlow",
+    ),
+    (
+        "docs/guide/executions/spend-band/index.html",
+        "$1.00",
+        "a sample day's API cost in the spend band's example, not a price of HarmFlow",
+    ),
+    (
+        "docs/guide/executions/spend-band/index.html",
+        "$10",
+        "the least height of the spend band's axis in the cost view, not a price of HarmFlow",
+    ),
+)
+
+# Where a claim is found in a page: the visible text is split into sentences at the end of each block of text, a line
+# of a pre, and a full stop, a question mark, or an exclamation mark followed by a space.
+TEXT_BREAKS = (
+    "address", "article", "aside", "blockquote", "br", "button", "caption", "dd", "details", "div", "dl", "dt",
+    "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "label", "li",
+    "main", "nav", "ol", "option", "p", "pre", "section", "summary", "table", "td", "th", "tr", "ul",
+)
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+LABELS = ("alt", "aria-label")
 
 # The privacy policy's parts, by the id of each one's heading, and the support page, in every published language.
 PRIVACY = "privacy/index.html"
@@ -378,7 +524,8 @@ def references(name, value):
 class Page(HTMLParser):
     """One HTML file: the ids its #anchors may name, the references it makes, its recordings, its header's and footer's
     tokens, its visible text, the outline its headings give that text, and the headings' text, the h1s' text, the links,
-    the visible text, the paragraphs' text, and the text whose language is judged, by block, inside its main."""
+    the visible text, the paragraphs' text, and the text whose language is judged, by block, inside its main; and, for
+    what it claims, its title, its alt and aria-label values, and its visible text by block."""
 
     def __init__(self, rel):
         super().__init__(convert_charrefs=True)
@@ -415,6 +562,9 @@ class Page(HTMLParser):
         self.judged_main = []  # the text inside main, but for the UNJUDGED elements'
         self.text_blocks = []  # (line, [text]) of each p and li inside main: its own text, but a nested one's
         self._blocks = []  # (the open elements' count with it, its index in text_blocks) of each open p and li
+        self.title = []  # the text of the <title>
+        self.labels = []  # (attribute, value) of each alt and aria-label
+        self.claim_text = [[]]  # the visible text, a [text] per block of it, split at TEXT_BREAKS and a pre's lines
         self._in_style = False
         self._sectioning = 0
         self._capture = None
@@ -429,6 +579,11 @@ class Page(HTMLParser):
         named = dict(attrs)
         if tag in HEADINGS:
             self.outline.append(("heading", int(tag[1]), named.get("id"), len(self._open)))
+        if tag in TEXT_BREAKS:
+            self._break_text()
+        for name in LABELS:
+            if (named.get(name) or "").strip():
+                self.labels.append((name, " ".join(named[name].split())))
         if tag not in VOID:
             self._open.append(tag)
         if tag == "link" and (named.get("rel") or "").lower() == "canonical" and self.canonical is None:
@@ -490,6 +645,8 @@ class Page(HTMLParser):
     def handle_endtag(self, tag):
         # An end tag closes its element and any left open inside it, as a browser does; one with no open element is
         # ignored.
+        if tag in TEXT_BREAKS:
+            self._break_text()
         if tag in self._open:
             while self._open.pop() != tag:
                 pass
@@ -527,6 +684,15 @@ class Page(HTMLParser):
         if self._in_style:
             self.style_elements.append((self.getpos()[0], data))
         text = " ".join(data.split())
+        if "title" in self._open and text:
+            self.title.append(text)
+        if not any(tag in HIDDEN for tag in self._open):
+            # A line of a pre is a block of its own: code and its output run on with no full stop.
+            for i, line in enumerate(data.split("\n") if "pre" in self._open else [data]):
+                if i:
+                    self._break_text()
+                if line.split():
+                    self.claim_text[-1].append(" ".join(line.split()))
         if self._heading and text:
             self._heading_text.append(text)
         if self._capture and text:
@@ -545,6 +711,11 @@ class Page(HTMLParser):
                         self.text_blocks[self._blocks[-1][1]][1].append(text)
             if not any(tag in HEADINGS for tag in self._open):
                 self.outline.append(("text", text))
+
+    def _break_text(self):
+        """Ends the block of visible text open, if it holds any, so that no sentence runs across two blocks."""
+        if self.claim_text[-1]:
+            self.claim_text.append([])
 
 
 def read_page(root, rel):
@@ -1052,6 +1223,86 @@ def check_landing(pages):
             problems.append(
                 "landing: %s:%d: %s leads to the Mac App Store, where HarmFlow has no page yet" % (LANDING, line, href)
             )
+    return problems
+
+
+def claim_patterns(language):
+    """The billing, release, and time terms of LANGUAGE's row of CLAIM_TERMS, each compiled into one pattern that
+    matches any of them in any case as a whole word, never after an @; the time terms take the year, which is every
+    language's. A language with no row has the year alone."""
+    terms = CLAIM_TERMS.get(language, {})
+
+    def compiled(kind, extra=()):
+        fragments = tuple(terms.get(kind, ())) + extra
+        if not fragments:
+            return None
+        return re.compile(r"(?<![\w@])(?:%s)(?!\w)" % "|".join("(?:%s)" % f for f in fragments), re.I)
+
+    return compiled("billing"), compiled("release"), compiled("time", (YEAR,))
+
+
+def claims_in(text, patterns):
+    """(the rule, the text that states it) for each claim of TEXT, read sentence by sentence with PATTERNS, the
+    language's from claim_patterns: an amount with a currency sign or code, or a billing term, states a price; a time
+    in the same sentence as a release word states a release date, from the nearer of the two to the farther; and iPad
+    or iPadOS states HarmFlow on the iPad."""
+    billing, release, time = patterns
+    found = []
+    for sentence in SENTENCE_END.split(text):
+        found += [("a price", match.group(0)) for match in PRICE.finditer(sentence)]
+        if billing:
+            found += [("a price", match.group(0)) for match in billing.finditer(sentence)]
+        releases = list(release.finditer(sentence)) if release else []
+        for when in time.finditer(sentence) if releases else ():
+            nearest = min(releases, key=lambda word: abs(word.start() - when.start()))
+            start, end = min(nearest.start(), when.start()), max(nearest.end(), when.end())
+            found.append(("a release date", sentence[start:end]))
+        found += [("HarmFlow on the iPad", match.group(0)) for match in IPAD.finditer(sentence)]
+    return found
+
+
+def strings_of(data):
+    """Every string of a parsed JSON value, at any depth: the values, never the keys."""
+    if isinstance(data, str):
+        return [data]
+    if isinstance(data, dict):
+        return [text for value in data.values() for text in strings_of(value)]
+    if isinstance(data, list):
+        return [text for value in data for text in strings_of(value)]
+    return []
+
+
+def check_public_claims(pages, allowed=ALLOWED_CLAIMS):
+    """No page states a price, a release date, or HarmFlow on the iPad (claims_in, with the terms of the page's
+    language) in its visible text, block by block, its <title>, its meta description, its og:description, an alt or
+    aria-label value, or a string of a JSON-LD block that parses. A claim ALLOWED names by its page and its text, with a
+    reason, passes; an entry with no reason is a problem, and allows nothing."""
+    problems = []
+    exempt = set()
+    for rel, text, reason in allowed:
+        if reason.strip():
+            exempt.add((rel, text))
+        else:
+            problems.append('claims: the allow-list\'s entry for %s, "%s", gives no reason' % (rel, text))
+    for rel, page in pages.items():
+        patterns = claim_patterns(language_of(rel)[0])
+        sources = [("the text", " ".join(block)) for block in page.claim_text]
+        sources.append(("<title>", " ".join(page.title)))
+        sources.append(("the meta description", page.description or ""))
+        sources.append(("the Open Graph description", page.open_graph.get("og:description", "")))
+        sources += page.labels
+        for _, text in page.json_ld:
+            try:
+                sources += [("structured data", value) for value in strings_of(json.loads(text))]
+            except ValueError:
+                continue
+        seen = set()
+        for where, text in sources:
+            for rule, claim in claims_in(text, patterns):
+                if (rel, claim) in exempt or (where, rule, claim) in seen:
+                    continue
+                seen.add((where, rule, claim))
+                problems.append('claims: %s: %s states %s: "%s"' % (rel, where, rule, claim))
     return problems
 
 
@@ -1581,6 +1832,7 @@ def main(argv):
     problems += check_headings(site)
     problems += check_structured_data(site)
     problems += check_landing(site)
+    problems += check_public_claims(site)
     problems += check_privacy(site, published)
     problems += check_support(site, published)
     problems += check_guide(site)
