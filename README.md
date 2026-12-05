@@ -84,6 +84,13 @@ A workflow run by hand from the Actions tab runs all of its checks. A check fail
   harmflow-app on GitHub; its link to the community edition's build instructions is missing, comes before the first
   call to action, or is one; its body does not say that HarmFlow is coming to the Mac App Store; or it links to the
   Mac App Store, where HarmFlow has no page yet.
+- **Claims.** A page states a price, a release date, or HarmFlow on the iPad — in its text, its `<title>`, its meta or
+  Open Graph description, an `alt` or `aria-label`, or its structured data, in the terms of its language. A price is an
+  amount with a currency sign or code (`$`, `US$`, `R$`, `€`, `USD`, `BRL`, `EUR`) or a billing term (per month,
+  subscription, free trial, pricing, plans); a release date is a month, a year, or a time frame such as "this spring"
+  or "in a few weeks" in the same sentence as a release word (launch, release, available, coming); the iPad is `iPad`
+  or `iPadOS` in any case. The terms, one per line by language, and the allow-list of claims a page makes on purpose,
+  each with its reason, are at the top of `check-site.py`; an allow-list entry with no reason fails too.
 - **Privacy policy and support page.** In each published language: the privacy policy lacks the heading of one of its
   five parts, found by its `id` (`app`, `website`, `analytics`, `google`, `withdraw`), or a part has no text after its
   heading, or the policy does not name Google Analytics; the support page has no link to harmflow-app's issues, or

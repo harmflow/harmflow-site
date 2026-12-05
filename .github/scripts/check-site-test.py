@@ -7,6 +7,7 @@ committed: a committed fixture would break the checks of the repository itself. 
 Usage: check-site-test.py [unittest options]
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -164,6 +165,74 @@ AUDIENCE = '<p class="lead">For developers on the Mac: HarmFlow runs Claude Code
 CTA = '<a class="cta" href="https://github.com/harmflow/harmflow-app">Follow HarmFlow on GitHub</a>'
 COMMUNITY = '<p>The community edition <a href="https://github.com/harmflow/harmflow-app#quick-start">builds</a>.</p>'
 LANDING = "\n  ".join((BADGE, AUDIENCE, CTA, COMMUNITY))
+
+# A claim of each kind no page may make, in each language: (the case, the rule its problem names, and by language the
+# paragraph that makes it, written in that language, with the text its problem quotes). Each paragraph is shorter than
+# the language check reads, so only the claims check fails.
+CLAIMS = (
+    (
+        "a price with a currency sign",
+        "a price",
+        {
+            "en-US": ("<p>HarmFlow costs $9.99.</p>", "$9.99"),
+            "pt-BR": ("<p>O HarmFlow custa R$ 49,90.</p>", "R$ 49,90"),
+            "es-ES": ("<p>HarmFlow cuesta 9,99 €.</p>", "9,99 €"),
+        },
+    ),
+    (
+        "a currency code",
+        "a price",
+        {
+            "en-US": ("<p>HarmFlow is 10 USD.</p>", "10 USD"),
+            "pt-BR": ("<p>O HarmFlow sai por BRL 50.</p>", "BRL 50"),
+            "es-ES": ("<p>HarmFlow vale 9 EUR.</p>", "9 EUR"),
+        },
+    ),
+    (
+        "a billing term",
+        "a price",
+        {
+            "en-US": ("<p>Start your free trial today.</p>", "free trial"),
+            "pt-BR": ("<p>Pague por mês.</p>", "por mês"),
+            "es-ES": ("<p>Elige una suscripción.</p>", "suscripción"),
+        },
+    ),
+    (
+        "a release month or year beside a release word",
+        "a release date",
+        {
+            "en-US": ("<p>HarmFlow launches in March.</p>", "launches in March"),
+            "pt-BR": ("<p>O HarmFlow estará disponível em 2027.</p>", "disponível em 2027"),
+            "es-ES": ("<p>HarmFlow llega en marzo.</p>", "llega en marzo"),
+        },
+    ),
+    (
+        "a relative time frame beside a release word",
+        "a release date",
+        {
+            "en-US": ("<p>Available in a few weeks.</p>", "Available in a few weeks"),
+            "pt-BR": ("<p>Chega ao Mac neste verão.</p>", "Chega ao Mac neste verão"),
+            "es-ES": ("<p>Disponible este otoño.</p>", "Disponible este otoño"),
+        },
+    ),
+    (
+        "iPad",
+        "HarmFlow on the iPad",
+        {
+            "en-US": ("<p>HarmFlow on the iPad.</p>", "iPad"),
+            "pt-BR": ("<p>O HarmFlow no IPAD.</p>", "IPAD"),
+            "es-ES": ("<p>HarmFlow para iPadOS.</p>", "iPadOS"),
+        },
+    ),
+)
+
+
+def load_check():
+    """check-site.py as a module, for the allow-list, which is the script's own."""
+    spec = importlib.util.spec_from_file_location("check_site", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 # The structured data the landing page and every page under docs/ carry, in any language: a SoftwareApplication block
@@ -1165,6 +1234,89 @@ class CheckSiteTest(unittest.TestCase):
             "landing: index.html does not name Codex",
         )
         self.assertEqual(len([line for line in lines if "landing:" in line]), 4, lines)
+
+    # What the pages claim: no price, release date, or iPad, in any language.
+
+    def assertClaimsFail(self, lines, *problems):
+        """LINES, a failing check's problem lines, hold exactly PROBLEMS among their claims."""
+        claims = [line for line in lines if line.startswith("check-site: claims:")]
+        self.assertEqual(sorted(claims), sorted("check-site: claims: " + problem for problem in problems), lines)
+
+    # Each case on the showroom page of every language, each claim in the language of its page.
+    def test_each_claim_fails_in_every_language_naming_its_page_rule_and_text(self):
+        for case, rule, claims in CLAIMS:
+            with self.subTest(case=case):
+                expected = []
+                for language, prefix in PREFIXES:
+                    paragraph, claim = claims[language]
+                    self.write(prefix + "showroom/index.html", page(language, "showroom/index.html", body=paragraph))
+                    expected.append('%sshowroom/index.html: the text states %s: "%s"' % (prefix, rule, claim))
+                self.assertClaimsFail(self.assertFails(), *expected)
+
+    # A claim no visitor reads in the page's text still fails, named by where it is.
+    def test_a_claim_outside_the_text_fails_naming_where_it_is(self):
+        rel = "docs/guide/index.html"
+        original = page("en-US", rel)
+        for old, new, problem in (
+            ("<title>A page</title>", "<title>HarmFlow for $9.99</title>", '<title> states a price: "$9.99"'),
+            (
+                '<meta name="description" content="A page of the fixture.">',
+                '<meta name="description" content="Coming this spring.">',
+                'the meta description states a release date: "Coming this spring"',
+            ),
+            (
+                '<meta property="og:description" content="A page of the fixture.">',
+                '<meta property="og:description" content="HarmFlow, now on the iPad.">',
+                'the Open Graph description states HarmFlow on the iPad: "iPad"',
+            ),
+            ('alt=""', 'alt="Our pricing"', 'alt states a price: "pricing"'),
+            (
+                '<a href="#title">Title</a>',
+                '<a href="#title" aria-label="Launching in 2027">Title</a>',
+                'aria-label states a release date: "Launching in 2027"',
+            ),
+            (
+                '"description": "A page of the fixture."',
+                '"description": "HarmFlow is available in May."',
+                'structured data states a release date: "available in May"',
+            ),
+        ):
+            with self.subTest(where=problem.split(" states ")[0]):
+                self.assertIn(old, original)
+                self.write(rel, original.replace(old, new, 1))
+                self.assertClaimsFail(self.assertFails(), "%s: %s" % (rel, problem))
+
+    # The landing page's statement, in every language, and words that only look like a claim: a schedule macro, a
+    # release word and a month in two blocks, "may", and launching the app.
+    def test_the_store_statement_and_words_that_are_no_claim_pass(self):
+        for language, statement in (
+            ("pt-BR", "<p>O HarmFlow chega à Mac App Store.</p>"),
+            ("es-ES", "<p>HarmFlow llega a la Mac App Store.</p>"),
+        ):
+            self.write(prefix_of(language) + "index.html", page(language, "index.html", body=statement))
+        body = (
+            "<p>Use <code>@monthly</code>, <code>@yearly</code>, or <code>@annually</code> in a schedule.</p>\n"
+            "  <h2>Available</h2>\n  <p>In March, the guide grew a part on executions and their logs.</p>\n"
+            "  <p>The task may be available the next time you launch the app on your Mac.</p>"
+        )
+        self.write("showroom/index.html", page("en-US", "showroom/index.html", body=body))
+        self.assertPasses()
+
+    # The allow-list, through the check's own function, since the list is the script's: an entry with its reason
+    # allows the claim it names on its page, and one with no reason is a problem and allows nothing.
+    def test_an_allowed_claim_passes_and_an_entry_with_no_reason_fails(self):
+        rel = "showroom/index.html"
+        self.write(rel, page("en-US", rel, body="<p>A sample day costs $9.99.</p>"))
+        check = load_check()
+        pages = {rel: check.read_page(self.root, rel)}
+        claim = 'claims: showroom/index.html: the text states a price: "$9.99"'
+        self.assertEqual(check.check_public_claims(pages, allowed=()), [claim])
+        self.assertEqual(check.check_public_claims(pages, allowed=((rel, "$9.99", "a sample cost"),)), [])
+        self.assertEqual(check.check_public_claims(pages, allowed=(("index.html", "$9.99", "a sample cost"),)), [claim])
+        self.assertEqual(
+            check.check_public_claims(pages, allowed=((rel, "$9.99", " "),)),
+            ['claims: the allow-list\'s entry for showroom/index.html, "$9.99", gives no reason', claim],
+        )
 
     # The privacy policy.
 

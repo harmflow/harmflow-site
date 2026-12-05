@@ -19,6 +19,17 @@ path, and never reference its issues, in files, commits, issues, or pull request
 words; a neutral term such as "the specification" or "a decision" is fine. The private documentation links the public
 issue or pull request, never the reverse.
 
+## What the website may say
+
+The site describes only what is already public about HarmFlow. A page describes a feature only once `harmflow-app`'s
+public code holds it, and no page states a price, a release date or a time frame for one, an iPad app, or what the
+store edition includes. A pull request that describes a feature names the public code, or the merged pull request,
+that holds it, so the review can check the claim.
+
+The site's checks catch the common phrasings of a price, a release date, and the iPad, in every language
+(`check_public_claims` in `.github/scripts/check-site.py`); what the store edition includes is the review's alone. The
+check is the floor, not the whole rule: the review reads every pull request against this section.
+
 ## Issues
 
 Code work for this repo is an issue in `harmflow/harmflow-site`; pass `--repo harmflow/harmflow-site` to `gh`.
