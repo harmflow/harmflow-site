@@ -224,11 +224,29 @@ CLAIM_TERMS = {
         ),
     },
 }
-# The terms of every language: an amount with a currency sign or code, on either side of it; a year; and the iPad.
+# The terms of every language: an amount with a currency sign or code, on either side of it; a year; and the iPad. The
+# signs and codes are written as they are, one per line; a code matches in capitals only, as a whole word.
+CURRENCY_SIGNS = (
+    "US$",
+    "R$",
+    "$",
+    "€",
+)
+CURRENCY_CODES = (
+    "USD",
+    "BRL",
+    "EUR",
+)
 AMOUNT = r"\d+(?:[.,]\d+)*"
 PRICE = re.compile(
-    r"(?:US\$|R\$|\$|€)\s?%(amount)s|%(amount)s\s?(?:US\$|R\$|\$|€)|(?<!\w)(?:USD|BRL|EUR)\s?%(amount)s"
-    r"|%(amount)s\s?(?:USD|BRL|EUR)(?!\w)" % {"amount": AMOUNT}
+    (
+        r"(?:{signs})\s?{amount}|{amount}\s?(?:{signs})"
+        r"|(?<!\w)(?:{codes})\s?{amount}|{amount}\s?(?:{codes})(?!\w)"
+    ).format(
+        signs="|".join(re.escape(sign) for sign in CURRENCY_SIGNS),
+        codes="|".join(re.escape(code) for code in CURRENCY_CODES),
+        amount=AMOUNT,
+    )
 )
 YEAR = r"(?:19|20)\d{2}"
 IPAD = re.compile(r"(?<![\w@])ipad(?:os)?(?!\w)", re.I)
