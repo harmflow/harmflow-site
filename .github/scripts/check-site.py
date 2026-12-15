@@ -565,7 +565,7 @@ class Page(HTMLParser):
         self.judged_main = []  # the text inside main, but for the UNJUDGED elements'
         self.text_blocks = []  # (line, [text]) of each p and li inside main: its own text, but a nested one's
         self._blocks = []  # (the open elements' count with it, its index in text_blocks) of each open p and li
-        self.title = []  # the text of the <title>
+        self.title_parts = []  # the text of every <title>, for the claims check
         self.labels = []  # (attribute, value) of each alt and aria-label
         self.claim_text = [[]]  # the visible text, a [text] per block of it, split at TEXT_BREAKS and a pre's lines
         self._in_style = False
@@ -696,7 +696,7 @@ class Page(HTMLParser):
             self.style_elements.append((self.getpos()[0], data))
         text = " ".join(data.split())
         if "title" in self._open and text:
-            self.title.append(text)
+            self.title_parts.append(text)
         if not any(tag in HIDDEN for tag in self._open):
             # A line of a pre is a block of its own: code and its output run on with no full stop.
             for i, line in enumerate(data.split("\n") if "pre" in self._open else [data]):
@@ -1310,7 +1310,7 @@ def check_public_claims(pages, allowed=ALLOWED_CLAIMS):
     for rel, page in pages.items():
         patterns = claim_patterns(language_of(rel)[0])
         sources = [("the text", " ".join(block)) for block in page.claim_text]
-        sources.append(("<title>", " ".join(page.title)))
+        sources.append(("<title>", " ".join(page.title_parts)))
         sources.append(("the meta description", page.description or ""))
         sources.append(("the Open Graph description", page.open_graph.get("og:description", "")))
         sources += page.labels
