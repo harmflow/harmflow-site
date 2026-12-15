@@ -1313,15 +1313,20 @@ class CheckSiteTest(unittest.TestCase):
     def test_a_claim_outside_the_text_fails_naming_where_it_is(self):
         rel = "docs/guide/index.html"
         original = page("en-US", rel)
+        title, description = title_of("en-US", rel), description_of("en-US", rel)
         for old, new, problem in (
-            ("<title>A page</title>", "<title>HarmFlow for $9.99</title>", '<title> states a price: "$9.99"'),
             (
-                '<meta name="description" content="A page of the fixture.">',
+                "<title>%s</title>" % title,
+                "<title>HarmFlow for $9.99</title>",
+                '<title> states a price: "$9.99"',
+            ),
+            (
+                '<meta name="description" content="%s">' % description,
                 '<meta name="description" content="Coming this spring.">',
                 'the meta description states a release date: "Coming this spring"',
             ),
             (
-                '<meta property="og:description" content="A page of the fixture.">',
+                '<meta property="og:description" content="%s">' % description,
                 '<meta property="og:description" content="HarmFlow, now on the iPad.">',
                 'the Open Graph description states HarmFlow on the iPad: "iPad"',
             ),
